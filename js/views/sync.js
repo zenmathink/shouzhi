@@ -1,9 +1,9 @@
-import { D, S, payloadFor, backupPayload, receive, markBackup, peerDevices } from '../store.js';
+import { D, S, payloadFor, backupPayload, receive, markBackup, peerDevices, ownFile, restorePlan, restore } from '../store.js';
 import { check, toFrames, Collector } from '../sync.js';
 import { encode, toPath } from '../qr.js';
 import { startCamera, decodeLoop, cameraError } from '../scanner.js';
-import { esc, today } from '../lib.js';
-import { icon, page, overlay, back, toast, buzz, shareFile, pickFile } from '../ui.js';
+import { esc, today, dayLabel, iso } from '../lib.js';
+import { icon, page, overlay, back, toast, buzz, shareFile, pickFile, confirm } from '../ui.js';
 import { rowHTML } from '../rows.js';
 
 export function scanPayload({ hint = '对准对方屏幕上的二维码' } = {}) {
@@ -95,7 +95,43 @@ export async function importFile() {
         toast('这是另一个账本的数据，无法合并');
         return null;
     }
+    if (ownFile(p)) return (await restoreBackup(p)) ? { restored: true } : null;
     return { p, m: await receive(p) };
+}
+
+const restoreText = (n) => [
+    n.back && `恢复 ${n.back} 笔已删除的凭证`,
+    n.undo && `撤销 ${n.undo} 笔凭证的修改`,
+    n.del && `把 ${n.del} 笔凭证放回回收站`,
+    n.set && `还原 ${n.set} 项科目或账本设置`,
+].filter(Boolean).join('，');
+
+async function restoreBackup(p) {
+    const { put, n, kept } = restorePlan(p);
+    if (!put.length) {
+        toast('备份里的数据和现在一致，无需恢复');
+        return false;
+    }
+    const at = Number.isFinite(p.at) ? new Date(p.at) : null;
+    const hm = at && `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+    const ok = await confirm({
+        title: '恢复到备份时的状态？',
+        text: `${at ? `这是 ${dayLabel(iso(at), true)} ${hm} 的备份。` : ''}将会${restoreText(n)}。${kept ? `备份之后新增的 ${kept} 笔凭证不受影响。` : ''}下次同步时，这些改动也会同步到对方手机。`,
+        ok: '恢复',
+    });
+    if (!ok) return false;
+    try {
+        const plan = await restore(p);
+        toast('已恢复到备份时的状态', {
+            action: '撤销',
+            ms: 6000,
+            onAction: () => restore({ r: plan.before }).then(() => toast('已撤销这次恢复'), (e) => toast(`撤销失败：${e.message}`)),
+        });
+        return true;
+    } catch (e) {
+        toast(`恢复失败：${e.message}`);
+        return false;
+    }
 }
 
 export const summary = ({ add, upd, del }) =>
@@ -210,7 +246,8 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
         else if (a === 'export') exportBackup('同步');
         else if (a === 'import') {
             const r = await importFile();
-            if (r) resultMode(r.p, r.m);
+            if (r?.m) resultMode(r.p, r.m);
+            else if (r?.restored) showMode();
         }
     });
     el.addEventListener('change', (e) => {

@@ -258,6 +258,45 @@ export async function receive(p) {
     return m;
 }
 
+// Restore rewrites the snapshot's content as fresh edits from this device, so it beats newer local
+// versions and also reaches the other phone on the next sync. Device records are never rolled back.
+const FIELDS = { v: ['d', 's', 'a', 'm', 'r'], s: ['nm', 'ty', 'ord', 'off'], l: ['nm'] };
+const same = (a, b) => !a.x === !b.x && FIELDS[a.k].every((f) => (a[f] || '') === (b[f] || ''));
+
+export function ownFile(p) {
+    if (p.f === S.st.me.id) return true;
+    const d = D.devById.get(p.f);
+    return !!d?.x && d.cd === meDev()?.cd;
+}
+
+export function restorePlan(p) {
+    const put = [];
+    const n = { back: 0, undo: 0, del: 0, set: 0 };
+    const ids = new Set();
+    for (const x of p.r) {
+        ids.add(x.id);
+        const l = S.recs.get(x.id);
+        if (!FIELDS[x.k] || (l && same(x, l))) continue;
+        put.push(x);
+        if (x.k !== 'v') n.set++;
+        else if (!x.x && (!l || l.x)) n.back++;
+        else if (x.x && !l?.x) n.del++;
+        else n.undo++;
+    }
+    return { put, n, kept: D.vouchers.filter((v) => !ids.has(v.id)).length };
+}
+
+export async function restore(p) {
+    let plan;
+    await commit((st) => {
+        plan = restorePlan(p);
+        plan.before = plan.put.map((x) => S.recs.get(x.id)).filter(Boolean);
+        st.me.clock = Math.max(st.me.clock, p.vv?.[st.me.id] || 0);
+        return plan.put.map(({ o, c, t, ...body }) => stamp(st, body, S.recs.get(body.id)));
+    });
+    return plan;
+}
+
 export const markBackup = () => commit((st) => ((st.backupAt = Date.now()), []));
 
 export async function wipe() {

@@ -52,7 +52,7 @@ export function render() {
         ${li('tag', '科目管理', `支出 ${nO} · 收入 ${nI}`, 'subjects')}
         ${li('trash', '回收站', `${D.trash.length} 笔已删除的凭证`, 'trash')}
         ${li('upload', '导出备份', st.backupAt ? `上次备份 ${ago(st.backupAt)}` : '从未备份', 'backup')}
-        ${li('download', '导入备份或同步文件', '合并到当前账本，不会覆盖', 'import')}
+        ${li('download', '导入备份或同步文件', '恢复本机备份，或合并对方的同步文件', 'import')}
     </div></div>
     <div class="group"><h5>关于</h5><div class="list">
         ${li('shield', '本地存储', '<span data-storage>检查中…</span>', 'storage')}
@@ -94,7 +94,7 @@ async function act(a) {
         if (await exportBackup()) toast('备份已导出');
     } else if (a === 'import') {
         const r = await importFile();
-        if (r) toast(`导入完成：${summary(r.m.stats)}`);
+        if (r?.m) toast(`导入完成：${summary(r.m.stats)}`);
     } else if (a === 'storage') {
         const ok = await navigator.storage?.persist?.().catch(() => false);
         toast(ok ? '已开启持久保存，浏览器不会自动清理账本' : '浏览器暂未允许持久保存；添加到主屏幕并经常使用会更稳妥');
