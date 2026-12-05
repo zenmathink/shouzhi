@@ -1,33 +1,37 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <title>我的第一个 GitHub Pages 网站</title>
-    <style>
-        body {
-            font-family: sans-serif;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-            background-color: #f0f4f8;
-        }
-        .container {
-            text-align: center;
-            padding: 2rem;
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-        }
-        h1 { color: #2d3748; }
-        p { color: #4a5568; }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+    <meta name="color-scheme" content="light dark">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="收支">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="description" content="两个人的家庭收支账本：离线记账，见面扫码同步，数据只保存在自己的手机里。">
+    <title>收支 · 家庭账本</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <link rel="stylesheet" href="css/app.css">
+    <script type="module" src="js/app.js"></script>
 </head>
 <body>
-    <div class="container">
-        <h1>Hello, GitHub Pages! 🎉</h1>
-        <p>我的第一个静态网站，成功上线了！</p>
+    <div id="boot" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="72" height="72"></div>
+    <div id="app">
+        <main id="views">
+            <section id="v-entry" class="view" hidden></section>
+            <section id="v-list" class="view" hidden></section>
+            <section id="v-report" class="view" hidden></section>
+            <section id="v-book" class="view" hidden></section>
+        </main>
+        <nav id="tabbar" aria-label="主导航"></nav>
     </div>
+    <div id="dock" class="dock" role="dialog" aria-label="记一笔" hidden></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>请开启浏览器的 JavaScript 后再使用。</noscript>
 </body>
 </html>
