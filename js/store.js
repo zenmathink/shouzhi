@@ -299,6 +299,14 @@ export async function restore(p) {
 
 export const markBackup = () => commit((st) => ((st.backupAt = Date.now()), []));
 
+// A QR code is one-way: once it has been shown to a peer, treat it as received for the "待同步" badge only.
+// Payload bases still use the peer's confirmed knowledge, so anything missed is simply sent again next time.
+export const markSent = (id, c) => commit((st) => {
+    const p = st.peers[id];
+    if (p && c > Math.max(p.vv?.[st.me.id] || 0, p.sent || 0)) Object.assign(p, { sent: c, at: Date.now() });
+    return [];
+});
+
 export async function wipe() {
     db?.close();
     db = null;
@@ -339,7 +347,7 @@ function rebuild() {
     let unsynced = 0;
     if (S.st) {
         const me = S.st.me.id;
-        const ack = Math.max(0, ...Object.values(S.st.peers).map((p) => p.vv?.[me] || 0));
+        const ack = Math.max(0, ...Object.values(S.st.peers).map((p) => Math.max(p.vv?.[me] || 0, p.sent || 0)));
         for (const v of vouchers) if (v.o === me && v.c > ack) unsynced++;
         for (const v of trash) if (v.o === me && v.c > ack) unsynced++;
     }

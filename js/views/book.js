@@ -155,13 +155,16 @@ function openSubjects() {
         const use = new Map();
         for (const v of [...D.vouchers, ...D.trash]) use.set(v.s, (use.get(v.s) || 0) + 1);
         const list = D.subjects.filter((s) => s.ty === ty);
-        el.querySelector('.sm-list').innerHTML = list.map((s, i) => `
+        const box = el.querySelector('.sm-list');
+        const fresh = box.cloneNode(false);
+        fresh.innerHTML = list.map((s, i) => `
 <div class="li sm${s.off ? ' off' : ''}">
     <button class="sm-name" type="button" data-ren="${esc(s.id)}">${esc(s.nm)}<small>${use.get(s.id) || 0} 笔</small></button>
     <button class="icon-btn" type="button" data-mv="${esc(s.id)}" data-dir="-1" aria-label="上移"${i ? '' : ' disabled'}>${icon('up')}</button>
     <button class="icon-btn" type="button" data-mv="${esc(s.id)}" data-dir="1" aria-label="下移"${i < list.length - 1 ? '' : ' disabled'}>${icon('down')}</button>
     <button class="switch${s.off ? '' : ' on'}" type="button" role="switch" aria-checked="${!s.off}" aria-label="启用${esc(s.nm)}" data-tog="${esc(s.id)}"></button>
 </div>`).join('');
+        box.replaceWith(fresh);
         return use;
     };
     const off = onChange(draw);
@@ -171,25 +174,27 @@ function openSubjects() {
         const t = e.target.closest('[data-ty], [data-ren], [data-mv], [data-tog], [data-add]');
         if (!t) return;
         const ds = t.dataset;
-        if (ds.ty) {
-            ty = ds.ty;
-            draw();
-        } else if (ds.mv) await moveSubject(ds.mv, +ds.dir);
-        else if (ds.tog) await saveSubject({ id: ds.tog, off: !D.subById.get(ds.tog).off });
-        else if (ds.ren) {
-            const s = D.subById.get(ds.ren);
-            const used = draw().get(s.id);
-            const nm = await ask({ title: '科目名称', value: s.nm, max: 6, danger: used ? '' : '删除科目', hint: used ? `已有 ${used} 笔凭证使用，只能改名或停用` : '' });
-            if (nm === false) await deleteSubject(s.id);
-            else if (nm && nm !== s.nm) {
-                if (dup(nm, s.id)) return toast(`已经有「${nm}」了`);
-                await saveSubject({ id: s.id, nm });
+        try {
+            if (ds.ty) ty = ds.ty;
+            else if (ds.mv) await moveSubject(ds.mv, +ds.dir);
+            else if (ds.tog) await saveSubject({ id: ds.tog, off: !D.subById.get(ds.tog).off });
+            else if (ds.ren) {
+                const s = D.subById.get(ds.ren);
+                const used = draw().get(s.id);
+                const nm = await ask({ title: '科目名称', value: s.nm, max: 6, danger: used ? '' : '删除科目', hint: used ? `已有 ${used} 笔凭证使用，只能改名或停用` : '' });
+                if (nm === false) await deleteSubject(s.id);
+                else if (nm && nm !== s.nm) {
+                    if (dup(nm, s.id)) return toast(`已经有「${nm}」了`);
+                    await saveSubject({ id: s.id, nm });
+                }
+            } else if (ds.add !== undefined) {
+                const nm = await ask({ title: ty === 'o' ? '新增支出科目' : '新增收入科目', placeholder: '最多 6 个字', max: 6 });
+                if (!nm) return;
+                if (dup(nm)) return toast(`已经有「${nm}」了`);
+                await saveSubject({ nm, ty });
             }
-        } else if (ds.add !== undefined) {
-            const nm = await ask({ title: ty === 'o' ? '新增支出科目' : '新增收入科目', placeholder: '最多 6 个字', max: 6 });
-            if (!nm) return;
-            if (dup(nm)) return toast(`已经有「${nm}」了`);
-            await saveSubject({ nm, ty });
+        } finally {
+            draw();
         }
     });
 }

@@ -1,4 +1,4 @@
-import { D, S, payloadFor, backupPayload, receive, markBackup, peerDevices, ownFile, restorePlan, restore } from '../store.js';
+import { D, S, payloadFor, backupPayload, receive, markBackup, markSent, peerDevices, ownFile, restorePlan, restore } from '../store.js';
 import { check, toFrames, Collector } from '../sync.js';
 import { encode, toPath } from '../qr.js';
 import { startCamera, decodeLoop, cameraError } from '../scanner.js';
@@ -143,11 +143,13 @@ export function openSync({ target, note = '' } = {}) {
     let idx = 0;
     let timer = 0;
     let wake = null;
+    let shown = null;
     const el = page('面对面同步', '<div class="sync"></div>', {
         cls: 'up',
         onClose: () => {
             clearInterval(timer);
             wake?.release?.().catch(() => {});
+            if (shown && Date.now() - shown.at > 3000) markSent(shown.to, shown.c).catch(() => {});
         },
     });
     const body = el.querySelector('.sync');
@@ -155,6 +157,7 @@ export function openSync({ target, note = '' } = {}) {
 
     async function showMode(msg = '') {
         clearInterval(timer);
+        shown = null;
         const p = payloadFor(tgt || null);
         const fr = await toFrames(p);
         const nv = p.r.filter((r) => r.k === 'v').length;
@@ -199,9 +202,11 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
                 paint();
             }, 260);
         }
+        if (tgt && S.st.peers[tgt]) shown = { to: tgt, c: p.vv[S.st.me.id], at: Date.now() };
     }
 
     function resultMode(p, m) {
+        shown = null;
         const self = S.st.me.id;
         const from = D.devById.get(p.f);
         const name = p.f === self ? '备份文件' : from ? `${from.nm}（${from.cd}）` : '对方';
@@ -231,6 +236,7 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
         const a = e.target.closest('[data-act]')?.dataset.act;
         if (a === 'scan') {
             clearInterval(timer);
+            shown = null;
             const p = await scanPayload();
             if (!p) return showMode();
             if (p.error) {
