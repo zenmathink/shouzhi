@@ -3,7 +3,7 @@ import { esc, money, short, today, monthRange, yearRange, dayLabel } from '../li
 import { icon, sheet, back, go as nav, countUp } from '../ui.js';
 import { setDay } from './entry.js';
 
-let now = new Date();
+const now = new Date();
 const R = { mode: 'm', y: now.getFullYear(), m: now.getMonth() + 1, from: '', to: '', ty: 'o' };
 let root, last = null;
 
@@ -37,17 +37,12 @@ export function mount(el) {
     root.addEventListener('change', (e) => {
         if (!e.target.matches('.range input')) return;
         R[e.target.dataset.k] = e.target.value;
+        if (R.from && R.to && R.from > R.to) [R.from, R.to] = [R.to, R.from];
         render();
     });
 }
 
-export function show(arg) {
-    const t = new Date();
-    if (R.y === now.getFullYear() && R.m === now.getMonth() + 1) Object.assign(R, { y: t.getFullYear(), m: t.getMonth() + 1 });
-    now = t;
-    Object.assign(R, arg);
-    render();
-}
+export const show = () => render();
 
 function step(dir) {
     if (R.mode === 'y') R.y += dir;
@@ -61,7 +56,7 @@ function step(dir) {
 function period() {
     if (R.mode === 'm') return monthRange(R.y, R.m);
     if (R.mode === 'y') return yearRange(R.y);
-    return [R.from || '0000-01-01', R.to || today()].sort();
+    return [R.from || '0000-01-01', R.to || today()];
 }
 
 function title() {
@@ -73,13 +68,9 @@ function title() {
 export function render() {
     if (!root) return;
     for (const b of root.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === R.mode);
-    const box = root.querySelector('.period-nav');
-    if (R.mode !== 'r') {
-        box.innerHTML = `<button class="icon-btn" type="button" data-nav="-1" aria-label="上一期">${icon('left')}</button><b class="pt">${title()}</b><button class="icon-btn" type="button" data-nav="1" aria-label="下一期">${icon('right')}</button>`;
-    } else if (!box.querySelector('.range')) {
-        // Built once: replacing the inputs would close the iOS date picker while it is still in use.
-        box.innerHTML = `<div class="range"><input type="date" class="input" data-k="from" value="${R.from}" aria-label="开始日期"><span>至</span><input type="date" class="input" data-k="to" value="${R.to}" aria-label="结束日期"></div>`;
-    }
+    root.querySelector('.period-nav').innerHTML = R.mode === 'r'
+        ? `<div class="range"><input type="date" class="input" data-k="from" value="${R.from}" aria-label="开始日期"><span>至</span><input type="date" class="input" data-k="to" value="${R.to}" aria-label="结束日期"></div>`
+        : `<button class="icon-btn" type="button" data-nav="-1" aria-label="上一期">${icon('left')}</button><b class="pt">${title()}</b><button class="icon-btn" type="button" data-nav="1" aria-label="下一期">${icon('right')}</button>`;
     const [from, to] = period();
     const s = sums(from, to);
     renderOverview(s, from, to);

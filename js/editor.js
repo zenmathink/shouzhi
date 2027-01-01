@@ -9,6 +9,7 @@ const KEYS = ['1', '2', '3', 'back', '4', '5', '6', '+', '7', '8', '9', '-', '.'
     .join('');
 
 let E = null;
+let lastTy = 'o';
 let busy = false;
 let hold = 0;
 
@@ -33,7 +34,7 @@ export function openEditor({ v = null, date, host, step, draft = {} }) {
         a: draft.a ?? v?.a ?? '',
         expr: draft.expr ?? (v ? exprOf(v.m) : ''),
         r: draft.r ?? v?.r ?? '',
-        ty: D.subById.get(draft.s ?? v?.s)?.ty || draft.ty || 'o',
+        ty: D.subById.get(draft.s ?? v?.s)?.ty || draft.ty || lastTy,
         step: step ?? draft.step ?? (v ? 2 : 0),
         host,
     };
@@ -66,13 +67,10 @@ function onPop() {
     if (!E) return;
     const snap = finish();
     snap.host.update();
-    const o = snap.orig;
-    const m = evalExpr(snap.expr);
-    const lost = o ? m !== o.m || ['d', 's', 'a', 'r'].some((k) => snap[k] !== o[k]) : snap.s && m;
-    if (lost) {
-        toast(o ? '修改没有保存' : '未保存的一笔已放弃', {
+    if (snap.mode === 'new' && snap.s && evalExpr(snap.expr)) {
+        toast('未保存的一笔已放弃', {
             action: '恢复',
-            onAction: () => openEditor({ v: o, host: snap.host, date: snap.d, draft: snap }),
+            onAction: () => openEditor({ host: snap.host, date: snap.d, draft: snap }),
         });
     }
 }
@@ -239,6 +237,7 @@ async function save(again) {
     try {
         const rec = await saveVoucher({ id: E.id, d: E.d, s: E.s, a: E.a, m, r: E.r });
         buzz(14);
+        lastTy = E.ty;
         const host = E.host;
         if (again && E.mode === 'new') {
             Object.assign(E, { s: '', a: '', expr: '', r: '', step: 0 });
@@ -278,11 +277,10 @@ function reveal() {
     });
 }
 window.visualViewport?.addEventListener('resize', () => E && reveal());
-document.addEventListener('visibilitychange', () => E && renderHead());
 drag(dock, () => E && back());
 
 dock.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.sugg .chip')) e.preventDefault();
+    if (e.target.closest('.memo-sugg .chip')) e.preventDefault();
     const key = e.target.closest('[data-key]');
     if (!key || !E) return;
     e.preventDefault();

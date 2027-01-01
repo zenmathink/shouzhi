@@ -2,8 +2,8 @@ import { rid, platform } from './lib.js';
 import { buildPayload, merge } from './sync.js';
 
 export const DEFAULT_SUBJECTS = {
-    o: ['餐饮', '果蔬', '粮油', '超市', '日用', '交通', '孩子', '用车', '服饰', '娱乐', '房贷', '物业', '日常', '通讯',
-        '医疗', '学习', '年节', '孝敬', '旅行', '美容', '数码', '智能', '家居', '往来', '借出', '投赌', '其他'],
+    o: ['餐饮', '果蔬', '粮油', '超市', '日用', '交通', '孩子', '用车', '服饰', '娱乐', '房贷', '物业', '通讯',
+        '医疗', '学习', '孝敬', '年节', '旅行', '美容', '数码', '智能', '家居', '往来', '借出', '投赌', '其他'],
     i: ['工资', '奖金', '理财', '兼职', '红包', '报销', '往来', '其他'],
 };
 
@@ -11,7 +11,7 @@ export const S = { st: null, recs: new Map() };
 export const D = {
     subjects: [], vouchers: [], trash: [], devices: [],
     subById: new Map(), devById: new Map(), byDate: new Map(), maxSeq: new Map(),
-    ledgerName: '', unsynced: 0,
+    ledgerName: '', unsynced: 0, unsyncedSet: 0,
 };
 
 const listeners = new Set();
@@ -32,17 +32,21 @@ let db = null;
 function openDB() {
     return new Promise((resolve, reject) => {
         const q = indexedDB.open('shouzhi', 1);
+        const stuck = setTimeout(() => reject(new Error('本地数据库没有响应，请从后台彻底关闭应用后重新打开')), 8000);
         q.onupgradeneeded = () => {
             q.result.createObjectStore('recs', { keyPath: 'id' });
             q.result.createObjectStore('meta');
         };
         q.onsuccess = () => {
-            const c = (db = q.result);
-            c.onversionchange = () => c.close();
-            c.onclose = () => db === c && (db = null);
+            clearTimeout(stuck);
+            db = q.result;
+            db.onversionchange = () => db.close();
             resolve();
         };
-        q.onerror = () => reject(q.error);
+        q.onerror = () => {
+            clearTimeout(stuck);
+            reject(q.error);
+        };
         q.onblocked = () => reject(new Error('数据库被其他页面占用，请关闭其他标签页后重试'));
     });
 }
@@ -52,7 +56,7 @@ function run(mode, fn) {
         const t = db.transaction(['recs', 'meta'], mode);
         let out;
         t.oncomplete = () => resolve(out);
-        t.onabort = () => reject(out?.err || t.error || new Error('数据保存失败'));
+        t.onabort = t.onerror = () => reject(out?.err || t.error || new Error('数据保存失败'));
         try {
             out = fn(t.objectStore('recs'), t.objectStore('meta'), t);
         } catch (e) {
@@ -67,7 +71,7 @@ async function tx(mode, fn) {
     try {
         return await run(mode, fn);
     } catch (e) {
-        // iOS may drop the connection while the app is in the background: reopen once and run it again.
+        // iOS drops the database connection of a backgrounded app ("UnknownError"); an aborted transaction wrote nothing.
         if (e?.name !== 'InvalidStateError' && e?.name !== 'UnknownError') throw e;
         await openDB();
         return run(mode, fn);
@@ -301,11 +305,11 @@ export async function restore(p) {
 
 export const markBackup = () => commit((st) => ((st.backupAt = Date.now()), []));
 
-// A QR code is one-way: when the user says the peer scanned it, treat it as received for the "待同步" badge only.
+// A QR code is one-way: a code shown right after a two-way exchange counts as received for the "待同步" hint only.
 // Payload bases still use the peer's confirmed knowledge, so anything missed is simply sent again next time.
-export const markSent = (id, vv) => commit((st) => {
+export const markSent = (id, c) => commit((st) => {
     const p = st.peers[id];
-    if (p && Object.keys(vv).some((o) => vv[o] > Math.max(p.vv[o] || 0, p.sent?.[o] || 0))) Object.assign(p, { sent: vv, at: Date.now() });
+    if (p && c > Math.max(p.vv?.[st.me.id] || 0, p.sent || 0)) p.sent = c;
     return [];
 });
 
@@ -347,18 +351,17 @@ function rebuild() {
     trash.sort((a, b) => b.t - a.t);
     devices.sort((a, b) => a.ct - b.ct);
     let unsynced = 0;
+    let unsyncedSet = 0;
     if (S.st) {
-        // Pending = no device still in use has confirmed it (vv) or is said to have scanned it (sent), whichever phone recorded it.
-        const seen = Object.entries(S.st.peers).flatMap(([id, p]) => (devById.get(id)?.x ? [] : [p.vv, p.sent || {}]));
-        let set = 0; // subject, name and device changes count as one item together
+        const me = S.st.me.id;
+        const ack = Math.max(0, ...Object.values(S.st.peers).map((p) => Math.max(p.vv?.[me] || 0, p.sent || 0)));
         for (const r of S.recs.values()) {
-            if (seen.some((vv) => r.c <= (vv[r.o] || 0))) continue;
+            if (r.o !== me || r.c <= ack) continue;
             if (r.k === 'v') unsynced++;
-            else set = 1;
+            else unsyncedSet++;
         }
-        unsynced += set;
     }
-    Object.assign(D, { subjects, vouchers, trash, devices, subById, devById, byDate, maxSeq, ledgerName, unsynced });
+    Object.assign(D, { subjects, vouchers, trash, devices, subById, devById, byDate, maxSeq, ledgerName, unsynced, unsyncedSet });
 }
 
 export const peerDevices = () => D.devices.filter((d) => d.id !== S.st.me.id);

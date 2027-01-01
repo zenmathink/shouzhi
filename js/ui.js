@@ -37,29 +37,40 @@ export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 2
 
 export const buzz = (ms = 10) => navigator.vibrate?.(ms);
 
-// Only remembered, never cancelled: the browser keeps its own way of adding the app to the home screen.
 export let installEvt = null;
-addEventListener('beforeinstallprompt', (e) => (installEvt = e));
+addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvt = e;
+});
 
 export const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 export const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const coarse = matchMedia('(pointer: coarse)').matches;
 
 let toastTimer = 0;
-export function toast(msg, { action, onAction, ms = 3200 } = {}) {
+let pinned = null;
+// A pinned toast (the update offer) comes back after any later toast, until its button is tapped.
+export function toast(msg, { action, onAction, ms = 3200, pin = false } = {}) {
     const el = document.getElementById('toast');
+    if (pin) pinned = { msg, action, onAction };
     el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
     const hide = () => el.classList.remove('show');
     if (action) {
         el.querySelector('button').onclick = () => {
+            if (pin) pinned = null;
             hide();
             onAction();
         };
     }
     el.classList.add('show');
     clearTimeout(toastTimer);
-    if (ms) toastTimer = setTimeout(hide, ms);
+    if (ms) toastTimer = setTimeout(() => (pinned ? toast(pinned.msg, { ...pinned, ms: 0, pin: true }) : hide()), ms);
 }
+
+export const offerUpdate = (w) => toast('新版本已就绪', { action: '立即更新', ms: 0, pin: true, onAction: () => w.postMessage('skip') });
+
+// The running version is the oldest cache: a new version deletes the others when it takes over.
+export const appVersion = async () => (await self.caches?.keys().catch(() => []))?.find((k) => k.startsWith('shouzhi-'))?.slice(8) || '';
 
 const views = {};
 let shown = '';
@@ -126,8 +137,7 @@ export function overlay(el, onClose) {
         setTimeout(() => el.remove(), 450);
         onClose?.();
     });
-    // Once closing, further taps must not close the layer underneath as well.
-    el.addEventListener('click', (e) => e.target.closest('[data-close]') && el.classList.contains('open') && back());
+    el.addEventListener('click', (e) => e.target.closest('[data-close]') && back());
 }
 
 export function sheet(inner, { cls = '', onClose } = {}) {
@@ -198,7 +208,7 @@ export async function shareFile(name, text, type) {
     const file = new File([text], name, { type });
     if (coarse && navigator.canShare?.({ files: [file] })) {
         try {
-            await navigator.share({ files: [file] }); // a title would be shared as an extra text item on iOS
+            await navigator.share({ files: [file], title: name });
             return true;
         } catch (e) {
             if (e.name === 'AbortError') return false;
@@ -210,23 +220,17 @@ export async function shareFile(name, text, type) {
     document.body.append(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 6e5); // some phone browsers ask first and only then read the file
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     return true;
 }
 
 export function pickFile(accept) {
     return new Promise((resolve) => {
         const input = document.createElement('input');
-        const done = (f) => {
-            input.remove();
-            resolve(f);
-        };
         input.type = 'file';
         input.accept = accept;
-        input.hidden = true;
-        input.onchange = () => done(input.files[0] || null);
-        input.addEventListener('cancel', () => done(null));
-        document.body.append(input); // iOS may never report the chosen file for a detached input
+        input.onchange = () => resolve(input.files[0] || null);
+        input.addEventListener('cancel', () => resolve(null));
         input.click();
     });
 }

@@ -5,7 +5,7 @@ import { rowHTML, draftView, stampRow } from '../rows.js';
 import { openEditor, editing, go as editorGo, pendingDraft } from '../editor.js';
 import { openSync } from './sync.js';
 
-let root, ledger, cur = today(), day = cur;
+let root, ledger, cur = today();
 
 const host = {
     name: 'entry',
@@ -60,10 +60,8 @@ export function mount(el) {
     root.querySelector('.date-title input').addEventListener('change', (e) => e.target.value && setDay(e.target.value));
     swipe(root.querySelector('.scroll'));
 
-    document.addEventListener('visibilitychange', () => document.hidden || render());
-
     const dr = pendingDraft();
-    if (dr && dr.view === 'entry' && (dr.id || dr.s || dr.expr)) {
+    if (dr && dr.view === 'entry') {
         const v = dr.id ? S.recs.get(dr.id) : null;
         if (!dr.id || (v && !v.x)) setTimeout(() => openEditor({ v, host, date: dr.d, draft: dr }), 300);
     }
@@ -72,20 +70,14 @@ export function mount(el) {
 function act(a) {
     if (a === 'prev') setDay(addDays(cur, -1), 1);
     else if (a === 'next') setDay(addDays(cur, 1), -1);
-    else if (a === 'add') {
-        render();
-        openEditor({ host, date: cur });
-    } else if (a === 'sync') openSync();
-    else if (a === 'report') {
-        const [y, m] = cur.split('-').map(Number);
-        nav('report', { mode: 'm', y, m });
-    }
+    else if (a === 'add') openEditor({ host, date: cur });
+    else if (a === 'sync') openSync();
+    else if (a === 'report') nav('report');
 }
 
 export function setDay(d, dir = 0) {
     if (editing()) return;
     cur = d;
-    day = today();
     render();
     if (dir) {
         ledger.classList.remove('slide-l', 'slide-r');
@@ -117,24 +109,15 @@ export function show() {
 export function render() {
     if (!root) return;
     const t = today();
-    const E = editing();
-    // A phone keeps the page alive for days: on a new day go back to today, unless an entry is in progress.
-    if (t !== day && !(E && (E.id || E.s || E.expr))) {
-        cur = day = t;
-        if (E) {
-            E.d = t;
-            editorGo(E.step);
-        }
-    }
-    const [y, m, d] = cur.split('-').map(Number);
-    root.querySelector('.dt-main').textContent = `${m}月${d}日`;
-    root.querySelector('.dt-sub').textContent = `${y === +t.slice(0, 4) ? '' : `${y}年 · `}${weekday(cur)}${cur === t ? ' · 今天' : cur === addDays(t, -1) ? ' · 昨天' : ''}`;
+    root.querySelector('.dt-main').textContent = dayLabel(cur);
+    root.querySelector('.dt-sub').textContent = `${weekday(cur)}${cur === t ? ' · 今天' : cur === addDays(t, -1) ? ' · 昨天' : ''}`;
     root.querySelector('.date-title input').value = cur;
     const badge = root.querySelector('.badge');
     const peers = Object.keys(S.st.peers).length;
-    badge.hidden = !(peers && D.unsynced);
-    badge.textContent = D.unsynced > 99 ? '99+' : D.unsynced;
+    badge.hidden = !(peers && (D.unsynced || D.unsyncedSet));
+    badge.textContent = D.unsynced > 99 ? '99+' : D.unsynced || '';
 
+    const [y, m] = cur.split('-').map(Number);
     const ms = sums(...monthRange(y, m));
     root.querySelector('.month-strip').innerHTML =
         `<span>${m}月</span><span>支出 <b class="num">${money(ms.exp)}</b></span>${ms.inc ? `<span>收入 <b class="num inc">${money(ms.inc)}</b></span>` : ''}${icon('right', 'chev')}`;

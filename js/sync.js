@@ -1,7 +1,8 @@
 // Sync protocol: delta-state records + version vectors, carried over QR frames or files.
 //
 // Record: { id, k: 'v'|'s'|'d'|'l', o: origin device, c: origin clock, t: modified ms, x?: deleted, ...fields }
-// Payload: { v: 1, l: ledger, f: sender, vv: sender knowledge, b: assumed receiver knowledge, r: records }
+// Payload: { v: 1, l: ledger, f: sender, vv: sender knowledge, b: assumed receiver knowledge, r: records, h?: 1 when the
+// sender has just received the receiver's data, so scanning this code completes the exchange }
 
 const MAGIC = 0x5a;
 const CHUNK = 280;
@@ -75,7 +76,7 @@ export function check(p) {
     if (!p || p.v !== 1 || typeof p.l !== 'string' || typeof p.f !== 'string' || !Array.isArray(p.r)) {
         throw new Error('这不是收支账本的数据');
     }
-    return { v: 1, l: p.l, f: p.f, vv: counts(p.vv), b: counts(p.b), r: p.r.map(clean).filter(Boolean), kind: p.kind, at: p.at };
+    return { v: 1, l: p.l, f: p.f, vv: counts(p.vv), b: counts(p.b), r: p.r.map(clean).filter(Boolean), kind: p.kind, at: p.at, h: p.h ? 1 : 0 };
 }
 
 const pipe = async (bytes, ts) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(ts)).arrayBuffer());

@@ -137,36 +137,32 @@ async function restoreBackup(p) {
 export const summary = ({ add, upd, del }) =>
     add || upd || del ? [add && `新增 ${add}`, upd && `修改 ${upd}`, del && `删除 ${del}`].filter(Boolean).join(' · ') : '没有新的变化';
 
-export function openSync({ target, note = '' } = {}) {
+// `met` holds the peers whose data arrived in this session: only a code shown back to them can clear "待同步".
+export function openSync({ target, note = '', heard = false } = {}) {
     let tgt = target ?? defaultTarget();
+    const met = new Set(heard && tgt ? [tgt] : []);
     let frames = [];
     let idx = 0;
     let timer = 0;
     let wake = null;
     let shown = null;
-    let turn = 0;
     const el = page('面对面同步', '<div class="sync"></div>', {
         cls: 'up',
         onClose: () => {
-            turn++;
             clearInterval(timer);
             wake?.release?.().catch(() => {});
-            // This phone cannot know whether its code was scanned: ask, and keep "待同步" unless the answer is yes.
-            if (!shown || !D.unsynced || Date.now() - shown.at < 3000) return;
-            const { to, vv } = shown;
-            toast('对方扫到这个码了吗？', { action: '扫到了', ms: 8000, onAction: () => markSent(to, vv) });
+            if (shown && Date.now() - shown.at > 3000) markSent(shown.to, shown.c).catch(() => {});
         },
     });
     const body = el.querySelector('.sync');
     navigator.wakeLock?.request('screen').then((w) => (wake = w)).catch(() => {});
 
     async function showMode(msg = '') {
-        const id = ++turn;
         clearInterval(timer);
         shown = null;
         const p = payloadFor(tgt || null);
+        if (met.has(tgt)) p.h = 1;
         const fr = await toFrames(p);
-        if (id !== turn) return;
         const nv = p.r.filter((r) => r.k === 'v').length;
         const peers = peerDevices();
         const options = peers.map((d) => `<option value="${esc(d.id)}"${d.id === tgt ? ' selected' : ''}>${esc(d.nm)}（${esc(d.cd)}）</option>`).join('') +
@@ -209,7 +205,7 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
                 paint();
             }, 260);
         }
-        if (tgt && S.st.peers[tgt]) shown = { to: tgt, vv: p.vv, at: Date.now() };
+        if (p.h) shown = { to: tgt, c: p.vv[S.st.me.id], at: Date.now() };
     }
 
     function resultMode(p, m) {
@@ -217,9 +213,13 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
         const self = S.st.me.id;
         const from = D.devById.get(p.f);
         const name = p.f === self ? '备份文件' : from ? `${from.nm}（${from.cd}）` : '对方';
-        const lack = [...S.recs.values()].filter((r) => r.c > (p.vv[r.o] || 0));
+        const lack = [...S.recs.values()].filter((r) => r.o === self && r.c > (p.vv[self] || 0));
         const lackV = lack.filter((r) => r.k === 'v').length;
-        if (p.f !== self && D.devById.has(p.f)) tgt = p.f;
+        const ask = !lack.length && !p.h && p.r.some((r) => r.o === p.f);
+        if (p.f !== self && D.devById.has(p.f)) {
+            tgt = p.f;
+            met.add(p.f);
+        }
         const nos = m.conflicts.map((c) => c.keep.n).filter(Boolean).slice(0, 6).join('、');
         const touched = m.touched || [];
         body.innerHTML = `
@@ -232,8 +232,8 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
         <div class="ledger">${touched.slice(0, 8).map((x) => rowHTML(x, { showNo: true })).join('')}</div>
         ${touched.length > 8 ? `<p class="muted">还有 ${touched.length - 8} 笔，可在「凭证」或「回收站」中查看</p>` : ''}</div>` : ''}
     ${m.complete ? '' : '<p class="warn">对方的码不是发给你的，部分数据可能缺失。请对方在「发给」中选择你（或「新设备」）后再扫一次。</p>'}
-    ${p.f !== self && lack.length
-        ? `<div class="next"><p>对方还没有你这边的 ${lackV ? `${lackV} 笔更新` : '最新设置'}</p><button class="btn primary big block" type="button" data-act="show">${icon('sync')}出示我的码给对方扫</button></div>`
+    ${p.f !== self && (lack.length || ask)
+        ? `<div class="next"><p>${lack.length ? `对方还没有你这边的 ${lackV ? `${lackV} 笔更新` : '最新设置'}` : '还差一步：让对方扫一下你的码，对方的「待同步」才会消失'}</p><button class="btn primary big block" type="button" data-act="show">${icon('sync')}出示我的码给对方扫</button></div>`
         : `<p class="ok-text">${icon('check')}两边已经一致</p>`}
     <button class="btn big block" type="button" data-close>完成</button>
 </div>`;
@@ -256,9 +256,8 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
             }
             resultMode(p, await receive(p));
         } else if (a === 'show') showMode();
-        else if (a === 'export') {
-            if (await exportBackup('同步')) toast('同步文件已导出，发给对方导入即可');
-        } else if (a === 'import') {
+        else if (a === 'export') exportBackup('同步');
+        else if (a === 'import') {
             const r = await importFile();
             if (r?.m) resultMode(r.p, r.m);
             else if (r?.restored) showMode();

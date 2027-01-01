@@ -96,7 +96,7 @@ function range() {
     if (F.p === 'm') return monthRange(y, m);
     if (F.p === 'pm') return m > 1 ? monthRange(y, m - 1) : monthRange(y - 1, 12);
     if (F.p === 'y') return yearRange(y);
-    if (F.p === 'r') return [F.from || '0000-01-01', F.to || '9999-12-31'].sort();
+    if (F.p === 'r') return [F.from || '0000-01-01', F.to || '9999-12-31'];
     return ['0000-01-01', '9999-12-31'];
 }
 
@@ -105,12 +105,10 @@ function query() {
     const q = F.q.trim().toLowerCase();
     const no = /^([a-z]{0,3})-?(\d+)$/i.exec(q);
     const cents = /^\d+(\.\d{1,2})?$/.test(q) ? Math.round(parseFloat(q) * 100) : null;
-    const code = (id) => D.devById.get(id)?.cd; // same code = same person, also after changing phones
-    const who = new Set([...F.devs].map(code));
     return D.vouchers.filter((v) => {
         if (v.d < from || v.d > to) return false;
         if (F.subs.size && !F.subs.has(v.s)) return false;
-        if (who.size && !who.has(code(v.u))) return false;
+        if (F.devs.size && !F.devs.has(v.u)) return false;
         if (F.ty && (D.subById.get(v.s)?.ty || 'o') !== F.ty) return false;
         if (F.aux !== null && v.a !== F.aux) return false;
         if (!q) return true;
@@ -211,7 +209,6 @@ function openFilter() {
         { onClose: () => render() },
     );
     const body = el.querySelector('.sheet-body');
-    const count = () => (el.querySelector('[data-close]').textContent = `查看 ${query().length} 笔`);
     const draw = () => {
         const subs = (ty) => D.subjects.filter((s) => s.ty === ty)
             .map((s) => `<button type="button" class="chip${F.subs.has(s.id) ? ' on' : ''}" data-fsub="${esc(s.id)}">${esc(s.nm)}</button>`).join('');
@@ -225,7 +222,7 @@ ${D.devices.length > 1 ? `<div class="f-sec"><h5>记账人</h5><div class="chips
         .map((d) => `<button type="button" class="chip${F.devs.has(d.id) ? ' on' : ''}" data-fdev="${esc(d.id)}">${esc(d.nm)}</button>`).join('')}</div></div>` : ''}
 <div class="f-sec"><h5>支出科目</h5><div class="chips">${subs('o')}</div></div>
 <div class="f-sec"><h5>收入科目</h5><div class="chips">${subs('i')}</div></div>`;
-        count();
+        el.querySelector('[data-close]').textContent = `查看 ${query().length} 笔`;
     };
     draw();
     el.addEventListener('click', (e) => {
@@ -244,7 +241,7 @@ ${D.devices.length > 1 ? `<div class="f-sec"><h5>记账人</h5><div class="chips
         if (F.p !== 'r') Object.assign(F, { p: 'r', from: '', to: '' });
         F[t.matches('[data-from]') ? 'from' : 'to'] = t.value;
         if (!F.from && !F.to) F.p = 'm';
-        count();
+        draw();
     });
 }
 
