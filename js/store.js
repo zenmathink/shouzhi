@@ -20,7 +20,21 @@ export function onChange(fn) {
     return () => listeners.delete(fn);
 }
 const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('shouzhi') : null;
-if (bc) bc.onmessage = () => load().then(() => listeners.forEach((fn) => fn()));
+// Another window of the app saved something. A hidden window reads it only once it is shown again: a read started in
+// the background can be left unfinished by a suspended tab, and that blocks every save in the visible window.
+let stale = false;
+function refresh() {
+    if (!stale || document.hidden) return;
+    stale = false;
+    load().then(() => listeners.forEach((fn) => fn()), () => (stale = true));
+}
+if (bc) {
+    bc.onmessage = () => {
+        stale = true;
+        refresh();
+    };
+    document.addEventListener('visibilitychange', refresh);
+}
 
 function changed() {
     rebuild();
@@ -55,8 +69,23 @@ function run(mode, fn) {
     return new Promise((resolve, reject) => {
         const t = db.transaction(['recs', 'meta'], mode);
         let out;
-        t.oncomplete = () => resolve(out);
-        t.onabort = t.onerror = () => reject(out?.err || t.error || new Error('数据保存失败'));
+        // A transaction that cannot even start (another window holds the database) would otherwise wait forever and
+        // leave the save buttons dead. Aborting it writes nothing, so trying again is safe.
+        const stuck = setTimeout(() => {
+            try {
+                t.abort();
+                out = { err: new Error('本地数据库被占用，请关闭其他打开的收支页面，或从后台彻底关闭应用后再试') };
+            } catch {}
+        }, 5000);
+        t.objectStore('meta').count().onsuccess = () => clearTimeout(stuck);
+        t.oncomplete = () => {
+            clearTimeout(stuck);
+            resolve(out);
+        };
+        t.onabort = t.onerror = () => {
+            clearTimeout(stuck);
+            reject(out?.err || t.error || new Error('数据保存失败'));
+        };
         try {
             out = fn(t.objectStore('recs'), t.objectStore('meta'), t);
         } catch (e) {

@@ -1,5 +1,5 @@
 // 每次发布新版本时修改 VERSION，客户端才会下载更新。
-const VERSION = 'shouzhi-2.0.0';
+const VERSION = 'shouzhi-2.0.1';
 const FILES = [
     './',
     './index.html',
