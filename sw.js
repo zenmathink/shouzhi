@@ -1,11 +1,14 @@
 // 每次发布新版本时修改 VERSION，客户端才会下载更新。
-const VERSION = 'shouzhi-1.0.4';
+const VERSION = 'shouzhi-1.0.6';
 const FILES = [
     './',
+    './sw.js',
     './index.html',
     './manifest.webmanifest',
     './css/app.css',
     './js/app.js',
+    './js/update.js',
+    './js/calendar.js',
     './js/lib.js',
     './js/ui.js',
     './js/store.js',
@@ -28,9 +31,16 @@ const FILES = [
     './icons/maskable-512.png',
 ];
 
-self.addEventListener('install', (e) => {
-    e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((u) => new Request(u, { cache: 'reload' })))));
-});
+// GitHub Pages 的 CDN 把每个文件各缓存 10 分钟，刚发布时可能拿到新旧混杂的一套，装上会出错。
+// 同一次发布的文件修改时间几乎相同：相差超过 1 分钟就放弃，下次检查时重新下载。
+async function download() {
+    const c = await caches.open(VERSION);
+    await c.addAll(FILES.map((u) => new Request(u, { cache: 'reload' })));
+    const at = (await c.matchAll()).map((r) => Date.parse(r.headers.get('last-modified')));
+    if (location.hostname.endsWith('.github.io') && Math.max(...at) - Math.min(...at) > 6e4) throw new Error('新旧文件混杂');
+}
+
+self.addEventListener('install', (e) => e.waitUntil(download()));
 
 self.addEventListener('activate', (e) => {
     e.waitUntil(

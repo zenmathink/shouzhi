@@ -37,11 +37,9 @@ export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 2
 
 export const buzz = (ms = 10) => navigator.vibrate?.(ms);
 
+// Only remembered, never cancelled: the browser keeps its own way of adding the app to the home screen.
 export let installEvt = null;
-addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    installEvt = e;
-});
+addEventListener('beforeinstallprompt', (e) => (installEvt = e));
 
 export const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 export const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -128,7 +126,8 @@ export function overlay(el, onClose) {
         setTimeout(() => el.remove(), 450);
         onClose?.();
     });
-    el.addEventListener('click', (e) => e.target.closest('[data-close]') && back());
+    // Once closing, further taps must not close the layer underneath as well.
+    el.addEventListener('click', (e) => e.target.closest('[data-close]') && el.classList.contains('open') && back());
 }
 
 export function sheet(inner, { cls = '', onClose } = {}) {

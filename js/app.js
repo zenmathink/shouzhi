@@ -1,5 +1,7 @@
 import { load, ready, onChange } from './store.js';
 import { icon, registerView, go, currentView, toast } from './ui.js';
+import { registerSW } from './update.js';
+import './calendar.js';
 import * as entry from './views/entry.js';
 import * as list from './views/list.js';
 import * as report from './views/report.js';
@@ -9,26 +11,6 @@ import { openSync } from './views/sync.js';
 
 const VIEWS = { entry, list, report, book };
 const TABS = [['entry', 'pen', '记账'], ['list', 'receipt', '凭证'], ['report', 'chart', '报表'], ['book', 'book', '账本']];
-
-function registerSW() {
-    if (!('serviceWorker' in navigator)) return;
-    const hadController = !!navigator.serviceWorker.controller;
-    let reloading = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || reloading) return;
-        reloading = true;
-        location.reload();
-    });
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
-        const offer = (w) => toast('新版本已就绪', { action: '立即更新', ms: 0, onAction: () => w.postMessage('skip') });
-        if (reg.waiting && hadController) offer(reg.waiting);
-        reg.addEventListener('updatefound', () => {
-            const w = reg.installing;
-            w?.addEventListener('statechange', () => w.state === 'installed' && navigator.serviceWorker.controller && offer(w));
-        });
-        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update().catch(() => {}));
-    }).catch(() => {});
-}
 
 function start(after) {
     const bar = document.getElementById('tabbar');

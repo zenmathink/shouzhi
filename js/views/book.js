@@ -3,8 +3,9 @@ import {
     saveSubject, moveSubject, deleteSubject, updateMe, renameLedger, wipe,
 } from '../store.js';
 import { esc, ago, dayLabel, iso } from '../lib.js';
-import { icon, page, sheet, ask, confirm, toast, back, isIOS, standalone } from '../ui.js';
+import { icon, page, sheet, ask, confirm, toast, back, coarse, isIOS, standalone, installEvt } from '../ui.js';
 import { rowHTML } from '../rows.js';
+import { versionText, checkUpdate } from '../update.js';
 import { openSync, exportBackup, importFile, summary } from './sync.js';
 
 let root;
@@ -55,6 +56,7 @@ export function render() {
         ${li('download', '导入备份或同步文件', '恢复本机备份，或合并对方的同步文件', 'import')}
     </div></div>
     <div class="group"><h5>关于</h5><div class="list">
+        ${coarse && !isIOS && !standalone ? li('phone', '添加到桌面', '从桌面图标打开，像应用一样使用', 'install') : ''}
         ${li('shield', '本地存储', '<span data-storage>检查中…</span>', 'storage')}
         ${li('info', '版本', '<span data-version>—</span>', 'update')}
         ${li('trash', '清除本机数据', '仅清除这台设备，不影响对方', 'wipe', 'danger')}
@@ -78,8 +80,7 @@ async function info() {
     const est = await navigator.storage?.estimate?.().catch(() => null);
     const kb = est?.usage ? ` · 约 ${est.usage > 1048576 ? `${(est.usage / 1048576).toFixed(1)} MB` : `${Math.ceil(est.usage / 1024)} KB`}` : '';
     if (s) s.textContent = `${persisted ? '已开启持久保存' : '未开启持久保存'}${kb}`;
-    const key = (await self.caches?.keys().catch(() => []))?.find((k) => k.startsWith('shouzhi-'));
-    if (v) v.textContent = key ? `${key.slice(8)} · 点此检查更新` : '开发版';
+    if (v) v.textContent = await versionText();
 }
 
 async function act(a) {
@@ -99,13 +100,15 @@ async function act(a) {
         const ok = await navigator.storage?.persist?.().catch(() => false);
         toast(ok ? '已开启持久保存，浏览器不会自动清理账本' : '浏览器暂未允许持久保存；添加到主屏幕并经常使用会更稳妥');
         info();
-    } else if (a === 'update') {
-        const reg = await navigator.serviceWorker?.getRegistration();
-        if (!reg) return toast('当前为开发版本');
-        const ok = await reg.update().then(() => true, () => false);
-        if (reg.waiting) reg.waiting.postMessage('skip');
-        else if (!reg.installing) toast(ok ? '已是最新版本' : '检查失败，请联网后再试');
-    } else if (a === 'wipe') {
+    } else if (a === 'install') {
+        if (await installEvt?.prompt().then(() => true, () => false)) return;
+        sheet(`
+<div class="dialog"><h3>添加到桌面</h3>
+    <p>打开浏览器菜单，点「添加至桌面」。<br>如果提示失败，请到手机设置的应用权限里，允许浏览器「创建桌面快捷方式」，再试一次。</p>
+    <button class="btn primary block" type="button" data-close>知道了</button>
+</div>`);
+    } else if (a === 'update') checkUpdate();
+    else if (a === 'wipe') {
         const ok = await confirm({
             title: '清除本机所有数据？',
             text: '这台设备上的账本将被删除，无法撤销。对方手机上的数据不受影响，之后可以重新扫码加入或从备份恢复。',

@@ -1608,6 +1608,26 @@ button.li:not(:disabled):active { background: var(--hover); }
 .who-card span { display: flex; flex-direction: column; }
 .who-card small { color: var(--ink-3); font-size: 12px; }
 
+/* ---------- calendar ---------- */
+
+.cal { align-self: center; width: 100%; max-width: 440px; padding: 2px 14px 8px; }
+.cal-nav { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.cal-nav div { display: flex; align-items: center; }
+.cal-nav b { min-width: 60px; font-size: 18px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cal-week, .cal-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.cal-week { color: var(--ink-3); font-size: 13px; line-height: 30px; }
+/* 固定六行的高度，换月时弹层不跳动 */
+.cal-days { grid-auto-rows: 46px; height: 276px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.cal-days button { display: grid; place-items: center; }
+.cal-days span { width: 40px; border-radius: 50%; line-height: 40px; }
+.cal-days button:not(.on):active span { background: var(--key-2); }
+.cal-days .now { color: var(--red); font-weight: 700; }
+.cal-days .on { color: #fff; font-weight: 700; }
+.cal-days .on span { background: var(--red); }
+.cal-foot { display: flex; }
+.cal-foot .link { padding: 10px 14px; font-size: 16px; }
+.cal-foot [data-close] { margin-left: auto; color: var(--ink-2); }
+
 /* ---------- pointer & wide screens ---------- */
 
 @media (hover: hover) {
