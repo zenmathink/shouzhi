@@ -102,8 +102,9 @@ async function act(a) {
     } else if (a === 'update') {
         const reg = await navigator.serviceWorker?.getRegistration();
         if (!reg) return toast('当前为开发版本');
-        await reg.update().catch(() => {});
-        if (!reg.installing && !reg.waiting) toast('已是最新版本');
+        const ok = await reg.update().then(() => true, () => false);
+        if (reg.waiting) reg.waiting.postMessage('skip');
+        else if (!reg.installing) toast(ok ? '已是最新版本' : '检查失败，请联网后再试');
     } else if (a === 'wipe') {
         const ok = await confirm({
             title: '清除本机所有数据？',
@@ -169,7 +170,7 @@ function openSubjects() {
     };
     const off = onChange(draw);
     draw();
-    const dup = (nm, id) => D.subjects.some((s) => s.nm === nm && s.id !== id);
+    const dup = (nm, id) => D.subjects.some((s) => s.ty === ty && s.nm === nm && s.id !== id);
     el.addEventListener('click', async (e) => {
         const t = e.target.closest('[data-ty], [data-ren], [data-mv], [data-tog], [data-add]');
         if (!t) return;

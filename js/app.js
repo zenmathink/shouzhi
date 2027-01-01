@@ -41,7 +41,7 @@ function start(after) {
         registerView(k, v);
         v.mount(document.getElementById(`v-${k}`));
     }
-    onChange(() => VIEWS[currentView()]?.render());
+    onChange(() => VIEWS[currentView()]?.render(true));
     go('entry');
     document.body.classList.add('ready');
     if (after?.pairWith) {
@@ -49,6 +49,9 @@ function start(after) {
     } else if (after?.created) toast('账本已建好，记下第一笔吧');
     else if (after?.restored) toast('已从备份恢复');
 }
+
+// A save, delete or import must never fail silently.
+addEventListener('unhandledrejection', (e) => toast(`操作失败：${e.reason?.message || e.reason}`));
 
 async function main() {
     registerSW();

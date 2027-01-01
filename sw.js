@@ -1,5 +1,5 @@
 // 每次发布新版本时修改 VERSION，客户端才会下载更新。
-const VERSION = 'shouzhi-1.0.3';
+const VERSION = 'shouzhi-1.0.4';
 const FILES = [
     './',
     './index.html',
@@ -35,7 +35,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
     e.waitUntil(
         caches.keys()
-            .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+            .then((keys) => Promise.all(keys.filter((k) => k.startsWith('shouzhi-') && k !== VERSION).map((k) => caches.delete(k))))
             .then(() => self.clients.claim()),
     );
 });

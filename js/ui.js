@@ -199,7 +199,7 @@ export async function shareFile(name, text, type) {
     const file = new File([text], name, { type });
     if (coarse && navigator.canShare?.({ files: [file] })) {
         try {
-            await navigator.share({ files: [file], title: name });
+            await navigator.share({ files: [file] }); // a title would be shared as an extra text item on iOS
             return true;
         } catch (e) {
             if (e.name === 'AbortError') return false;
@@ -211,17 +211,23 @@ export async function shareFile(name, text, type) {
     document.body.append(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 6e5); // some phone browsers ask first and only then read the file
     return true;
 }
 
 export function pickFile(accept) {
     return new Promise((resolve) => {
         const input = document.createElement('input');
+        const done = (f) => {
+            input.remove();
+            resolve(f);
+        };
         input.type = 'file';
         input.accept = accept;
-        input.onchange = () => resolve(input.files[0] || null);
-        input.addEventListener('cancel', () => resolve(null));
+        input.hidden = true;
+        input.onchange = () => done(input.files[0] || null);
+        input.addEventListener('cancel', () => done(null));
+        document.body.append(input); // iOS may never report the chosen file for a detached input
         input.click();
     });
 }

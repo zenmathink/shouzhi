@@ -2,9 +2,9 @@ import { rid, platform } from './lib.js';
 import { buildPayload, merge } from './sync.js';
 
 export const DEFAULT_SUBJECTS = {
-    o: ['餐饮', '买菜', '日用', '交通', '孩子', '用车', '服饰', '娱乐', '住房', '物业', '水电燃气', '通讯',
-        '医疗', '学习', '人情', '孝敬', '旅行', '美容', '数码', '家居', '烟酒', '保险', '其他'],
-    i: ['工资', '奖金', '理财', '兼职', '红包', '报销', '其他'],
+    o: ['餐饮', '果蔬', '粮油', '超市', '日用', '交通', '孩子', '用车', '服饰', '娱乐', '房贷', '物业', '日常', '通讯',
+        '医疗', '学习', '人情', '年节', '孝敬', '旅行', '美容', '数码', '智能', '家居', '往来', '借出', '投赌', '其他'],
+    i: ['工资', '奖金', '理财', '兼职', '红包', '报销', '往来', '其他'],
 };
 
 export const S = { st: null, recs: new Map() };
@@ -37,8 +37,9 @@ function openDB() {
             q.result.createObjectStore('meta');
         };
         q.onsuccess = () => {
-            db = q.result;
-            db.onversionchange = () => db.close();
+            const c = (db = q.result);
+            c.onversionchange = () => c.close();
+            c.onclose = () => db === c && (db = null);
             resolve();
         };
         q.onerror = () => reject(q.error);
@@ -51,7 +52,7 @@ function run(mode, fn) {
         const t = db.transaction(['recs', 'meta'], mode);
         let out;
         t.oncomplete = () => resolve(out);
-        t.onabort = t.onerror = () => reject(out?.err || t.error || new Error('数据保存失败'));
+        t.onabort = () => reject(out?.err || t.error || new Error('数据保存失败'));
         try {
             out = fn(t.objectStore('recs'), t.objectStore('meta'), t);
         } catch (e) {
@@ -66,7 +67,8 @@ async function tx(mode, fn) {
     try {
         return await run(mode, fn);
     } catch (e) {
-        if (e?.name !== 'InvalidStateError') throw e;
+        // iOS may drop the connection while the app is in the background: reopen once and run it again.
+        if (e?.name !== 'InvalidStateError' && e?.name !== 'UnknownError') throw e;
         await openDB();
         return run(mode, fn);
     }
@@ -301,9 +303,9 @@ export const markBackup = () => commit((st) => ((st.backupAt = Date.now()), []))
 
 // A QR code is one-way: once it has been shown to a peer, treat it as received for the "待同步" badge only.
 // Payload bases still use the peer's confirmed knowledge, so anything missed is simply sent again next time.
-export const markSent = (id, c) => commit((st) => {
+export const markSent = (id, vv) => commit((st) => {
     const p = st.peers[id];
-    if (p && c > Math.max(p.vv?.[st.me.id] || 0, p.sent || 0)) Object.assign(p, { sent: c, at: Date.now() });
+    if (p && Object.keys(vv).some((o) => vv[o] > Math.max(p.vv[o] || 0, p.sent?.[o] || 0))) Object.assign(p, { sent: vv, at: Date.now() });
     return [];
 });
 
@@ -346,10 +348,9 @@ function rebuild() {
     devices.sort((a, b) => a.ct - b.ct);
     let unsynced = 0;
     if (S.st) {
-        const me = S.st.me.id;
-        const ack = Math.max(0, ...Object.values(S.st.peers).map((p) => Math.max(p.vv?.[me] || 0, p.sent || 0)));
-        for (const v of vouchers) if (v.o === me && v.c > ack) unsynced++;
-        for (const v of trash) if (v.o === me && v.c > ack) unsynced++;
+        // Pending = no device still in use has confirmed it (vv) or been shown it (sent), whichever phone recorded it.
+        const seen = Object.entries(S.st.peers).flatMap(([id, p]) => (devById.get(id)?.x ? [] : [p.vv, p.sent || {}]));
+        for (const v of [...vouchers, ...trash]) if (!seen.some((vv) => v.c <= (vv[v.o] || 0))) unsynced++;
     }
     Object.assign(D, { subjects, vouchers, trash, devices, subById, devById, byDate, maxSeq, ledgerName, unsynced });
 }

@@ -144,22 +144,33 @@ export function openSync({ target, note = '' } = {}) {
     let timer = 0;
     let wake = null;
     let shown = null;
+    let turn = 0;
+    // Nobody confirms a scan: a code that stayed on screen for a full cycle counts as delivered once we leave it.
+    const settle = () => {
+        if (shown && Date.now() - shown.at > Math.max(3000, frames.length * 260)) markSent(shown.to, shown.vv).catch(() => {});
+    };
+    const onHide = () => document.hidden && settle();
+    document.addEventListener('visibilitychange', onHide);
     const el = page('面对面同步', '<div class="sync"></div>', {
         cls: 'up',
         onClose: () => {
+            turn++;
             clearInterval(timer);
             wake?.release?.().catch(() => {});
-            if (shown && Date.now() - shown.at > 3000) markSent(shown.to, shown.c).catch(() => {});
+            document.removeEventListener('visibilitychange', onHide);
+            settle();
         },
     });
     const body = el.querySelector('.sync');
     navigator.wakeLock?.request('screen').then((w) => (wake = w)).catch(() => {});
 
     async function showMode(msg = '') {
+        const id = ++turn;
         clearInterval(timer);
         shown = null;
         const p = payloadFor(tgt || null);
         const fr = await toFrames(p);
+        if (id !== turn) return;
         const nv = p.r.filter((r) => r.k === 'v').length;
         const peers = peerDevices();
         const options = peers.map((d) => `<option value="${esc(d.id)}"${d.id === tgt ? ' selected' : ''}>${esc(d.nm)}（${esc(d.cd)}）</option>`).join('') +
@@ -202,7 +213,7 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
                 paint();
             }, 260);
         }
-        if (tgt && S.st.peers[tgt]) shown = { to: tgt, c: p.vv[S.st.me.id], at: Date.now() };
+        if (tgt && S.st.peers[tgt]) shown = { to: tgt, vv: p.vv, at: Date.now() };
     }
 
     function resultMode(p, m) {
@@ -210,7 +221,7 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
         const self = S.st.me.id;
         const from = D.devById.get(p.f);
         const name = p.f === self ? '备份文件' : from ? `${from.nm}（${from.cd}）` : '对方';
-        const lack = [...S.recs.values()].filter((r) => r.o === self && r.c > (p.vv[self] || 0));
+        const lack = [...S.recs.values()].filter((r) => r.c > (p.vv[r.o] || 0));
         const lackV = lack.filter((r) => r.k === 'v').length;
         if (p.f !== self && D.devById.has(p.f)) tgt = p.f;
         const nos = m.conflicts.map((c) => c.keep.n).filter(Boolean).slice(0, 6).join('、');
@@ -249,8 +260,9 @@ ${frames.length > 40 ? '<p class="warn">数据较多，扫码需要一些时间�
             }
             resultMode(p, await receive(p));
         } else if (a === 'show') showMode();
-        else if (a === 'export') exportBackup('同步');
-        else if (a === 'import') {
+        else if (a === 'export') {
+            if (await exportBackup('同步')) toast('同步文件已导出，发给对方导入即可');
+        } else if (a === 'import') {
             const r = await importFile();
             if (r?.m) resultMode(r.p, r.m);
             else if (r?.restored) showMode();
