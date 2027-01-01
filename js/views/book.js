@@ -42,7 +42,7 @@ export function render() {
     <button class="sync-card" type="button" data-act="sync">
         <span class="sc-ic">${icon('sync')}</span>
         <span class="sc-t"><b>面对面同步</b><small>${peers.length
-        ? `上次同步 ${ago(lastSync)}${D.unsynced ? ` · <em>${D.unsynced} 笔待同步</em>` : ' · 已是最新'}`
+        ? `上次同步 ${ago(lastSync)}${D.unsynced ? ` · <em>${D.unsynced} 项待同步</em>` : ' · 已是最新'}`
         : '还没有配对：让对方在「加入对方的账本」里扫码'}</small></span>
         ${icon('right', 'chev')}
     </button>

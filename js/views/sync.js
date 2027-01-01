@@ -145,20 +145,16 @@ export function openSync({ target, note = '' } = {}) {
     let wake = null;
     let shown = null;
     let turn = 0;
-    // Nobody confirms a scan: a code that stayed on screen for a full cycle counts as delivered once we leave it.
-    const settle = () => {
-        if (shown && Date.now() - shown.at > Math.max(3000, frames.length * 260)) markSent(shown.to, shown.vv).catch(() => {});
-    };
-    const onHide = () => document.hidden && settle();
-    document.addEventListener('visibilitychange', onHide);
     const el = page('面对面同步', '<div class="sync"></div>', {
         cls: 'up',
         onClose: () => {
             turn++;
             clearInterval(timer);
             wake?.release?.().catch(() => {});
-            document.removeEventListener('visibilitychange', onHide);
-            settle();
+            // This phone cannot know whether its code was scanned: ask, and keep "待同步" unless the answer is yes.
+            if (!shown || !D.unsynced || Date.now() - shown.at < 3000) return;
+            const { to, vv } = shown;
+            toast('对方扫到这个码了吗？', { action: '扫到了', ms: 8000, onAction: () => markSent(to, vv) });
         },
     });
     const body = el.querySelector('.sync');

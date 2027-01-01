@@ -1,5 +1,5 @@
 // 每次发布新版本时修改 VERSION，客户端才会下载更新。
-const VERSION = 'shouzhi-1.0.6';
+const VERSION = 'shouzhi-1.0.7';
 const FILES = [
     './',
     './sw.js',
@@ -31,12 +31,24 @@ const FILES = [
     './icons/maskable-512.png',
 ];
 
+// 每个文件最多试 3 次，偶尔断线不会让整套离线缓存作废。返回文件的修改时间。
+async function save(c, u, n = 3) {
+    try {
+        const r = await fetch(u, { cache: 'reload' });
+        if (!r.ok) throw new Error(`${r.status} ${u}`);
+        await c.put(u, r);
+        return Date.parse(r.headers.get('last-modified'));
+    } catch (e) {
+        if (n > 1) return save(c, u, n - 1);
+        throw e;
+    }
+}
+
 // GitHub Pages 的 CDN 把每个文件各缓存 10 分钟，刚发布时可能拿到新旧混杂的一套，装上会出错。
 // 同一次发布的文件修改时间几乎相同：相差超过 1 分钟就放弃，下次检查时重新下载。
 async function download() {
     const c = await caches.open(VERSION);
-    await c.addAll(FILES.map((u) => new Request(u, { cache: 'reload' })));
-    const at = (await c.matchAll()).map((r) => Date.parse(r.headers.get('last-modified')));
+    const at = await Promise.all(FILES.map((u) => save(c, u)));
     if (location.hostname.endsWith('.github.io') && Math.max(...at) - Math.min(...at) > 6e4) throw new Error('新旧文件混杂');
 }
 

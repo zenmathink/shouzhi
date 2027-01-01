@@ -16,11 +16,25 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="icons/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="icons/icon-180.png">
-    <link rel="stylesheet" href="css/app.css">
-    <script type="module" src="js/app.js"></script>
+    <script>
+        // 有文件没下载到时，页面会停在启动画面：先自动重试 3 次，还不行就给出提示和按钮。启动成功后 app.js 会清掉次数。
+        var tries = +sessionStorage.getItem('boot') || 0;
+        function bootFail(retry) {
+            var boot = document.getElementById('boot');
+            if (retry && tries < 3) {
+                sessionStorage.setItem('boot', tries + 1);
+                setTimeout(function () { location.reload(); }, 1000);
+            } else if (boot && !boot.querySelector('.fatal')) {
+                boot.innerHTML = '<p class="fatal">网络不稳定，应用还没有加载完整。<br>账目不受影响。<br><button class="btn primary" type="button" style="margin-top:18px" onclick="location.reload()">重新加载</button></p>';
+            }
+        }
+        setTimeout(bootFail, 15000);
+    </script>
+    <link rel="stylesheet" href="css/app.css" onerror="bootFail(true)">
+    <script type="module" src="js/app.js" onerror="bootFail(true)"></script>
 </head>
 <body>
-    <div id="boot" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="72" height="72"></div>
+    <div id="boot"><img src="icons/icon-192.png" alt="" width="72" height="72" onerror="this.hidden = true"></div>
     <div id="app">
         <main id="views">
             <section id="v-entry" class="view" hidden></section>

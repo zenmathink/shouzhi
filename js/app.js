@@ -47,6 +47,7 @@ async function main() {
         return;
     }
     document.getElementById('boot').remove();
+    sessionStorage.removeItem('boot');
     start(ready() ? null : await runSetup());
 }
 

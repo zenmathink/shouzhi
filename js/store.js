@@ -301,7 +301,7 @@ export async function restore(p) {
 
 export const markBackup = () => commit((st) => ((st.backupAt = Date.now()), []));
 
-// A QR code is one-way: once it has been shown to a peer, treat it as received for the "待同步" badge only.
+// A QR code is one-way: when the user says the peer scanned it, treat it as received for the "待同步" badge only.
 // Payload bases still use the peer's confirmed knowledge, so anything missed is simply sent again next time.
 export const markSent = (id, vv) => commit((st) => {
     const p = st.peers[id];
@@ -348,9 +348,15 @@ function rebuild() {
     devices.sort((a, b) => a.ct - b.ct);
     let unsynced = 0;
     if (S.st) {
-        // Pending = no device still in use has confirmed it (vv) or been shown it (sent), whichever phone recorded it.
+        // Pending = no device still in use has confirmed it (vv) or is said to have scanned it (sent), whichever phone recorded it.
         const seen = Object.entries(S.st.peers).flatMap(([id, p]) => (devById.get(id)?.x ? [] : [p.vv, p.sent || {}]));
-        for (const v of [...vouchers, ...trash]) if (!seen.some((vv) => v.c <= (vv[v.o] || 0))) unsynced++;
+        let set = 0; // subject, name and device changes count as one item together
+        for (const r of S.recs.values()) {
+            if (seen.some((vv) => r.c <= (vv[r.o] || 0))) continue;
+            if (r.k === 'v') unsynced++;
+            else set = 1;
+        }
+        unsynced += set;
     }
     Object.assign(D, { subjects, vouchers, trash, devices, subById, devById, byDate, maxSeq, ledgerName, unsynced });
 }
